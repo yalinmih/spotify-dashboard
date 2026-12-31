@@ -1,0 +1,21 @@
+# Your real listening data. Spotify's files contain your IP address and username,
+# so nothing in data/ is ever committed except the empty folder itself.
+data/*
+!data/raw/
+data/raw/*
+!data/raw/.gitkeep
+
+# In case an export is unzipped somewhere else in the project
+my_spotify_data*
+Streaming_History_*.json
+StreamingHistory*.json
+endsong_*.json
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
