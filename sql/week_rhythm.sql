@@ -9,9 +9,9 @@ hours AS (
     SELECT unnest(range(24)) AS play_hour
 ),
 listening AS (
-    SELECT isodow(play_date) AS weekday, play_hour, sum(ms_played) / 60000.0 AS minutes
+    SELECT isodow(day) AS weekday, play_hour, sum(ms_played) / 60000.0 AS minutes
     FROM music
-    WHERE play_date BETWEEN $start AND $end
+    WHERE day BETWEEN $start AND $end
     GROUP BY ALL
 )
 SELECT weekday, play_hour, coalesce(minutes, 0) / days AS minutes_per_day

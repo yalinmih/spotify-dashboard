@@ -77,11 +77,9 @@ SELECT
     END AS kind,
     artist,
     track,
-    country,
     started_at,
-    started_at::DATE AS play_date,
-    -- 01:30 on Saturday still belongs to Friday night
-    (started_at - to_hours($night_ends_at::INTEGER))::DATE AS night_of,
+    -- A day runs from 5 am to 5 am: 01:30 on Saturday still belongs to Friday night
+    (started_at - to_hours($night_ends_at::INTEGER))::DATE AS day,
     hour(started_at) AS play_hour,
     hour(started_at) < $night_ends_at AS is_late_night,
     ms_played,

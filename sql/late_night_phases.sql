@@ -18,7 +18,7 @@ phases AS (
 artists AS (
     SELECT phase, artist, sum(hours_played) AS artist_hours
     FROM phases
-    JOIN music ON night_of BETWEEN first_day AND last_day
+    JOIN music ON day BETWEEN first_day AND last_day
     WHERE is_late_night
     GROUP BY ALL
 ),

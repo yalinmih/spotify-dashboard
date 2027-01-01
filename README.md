@@ -16,20 +16,20 @@ To see your own listening, [run it on your computer](#-running-the-project). You
 
 ## ✨ Features
 
+- **Your history as a sound wave:** every week at a glance, with the hours after midnight below the line
 - **Top artists and songs**, by hours or by plays
 - **Artist eras:** who you had a phase with, and when
 - **Your week in music:** the days and hours you listen most
 - **Late-night phases:** weeks in a row with unusually much listening after midnight
-- **On repeat and often skipped:** the songs you couldn't stop, and the ones you never finish
-- **New artists**, and which of them you came back to
+- **On repeat, often skipped and new favourites**
 - **Any period:** all time, a single year or your own dates
-- **Data and SQL:** every section shows the query behind it
+- **Show the SQL:** one switch reveals the query and the data behind every section
 
 ## 🛠️ The process
 
 **1. Sample data first.** Spotify can take up to 30 days to send an export. So the project started with a script that makes a fake one in the same format, including its quirks: repeated records, songs without a name, offline plays logged hours later.
 
-**2. Cleaning.** Spotify logs when a song *ended*, in UTC. Each play is moved back to its start, then to the local clock of the country it was played in. Without this, "late night" would be off by hours.
+**2. Cleaning.** Spotify logs when a song *ended*, in UTC. Each play is moved back to its start, then to the local clock of the country it was played in. A day runs from 5 am to 5 am, so a song at 1:30 on Saturday still belongs to Friday night.
 
 **3. One SQL file per question.** The page only draws what the queries return, so each answer can be read and tested on its own.
 
@@ -38,7 +38,7 @@ To see your own listening, [run it on your computer](#-running-the-project). You
 **5. Testing.** The tests use small examples with answers worked out by hand, plus broken files and both export formats at once. The main totals are also counted a second time in plain Python, without SQL.
 
 ```
-Spotify's JSON files  →  load.py  →  build_plays.sql  →  one .sql file per question  →  charts.py
+Spotify's files → load.py → build_plays.sql → one .sql file per question → app.py
 ```
 
 ## 🚀 Running the project

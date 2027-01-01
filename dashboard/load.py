@@ -11,8 +11,6 @@ Only the fields listed below are ever read. The IP address, username and device
 details in the files are left where they are.
 """
 
-from __future__ import annotations
-
 import json
 import zipfile
 from collections.abc import Iterator
@@ -47,6 +45,13 @@ ACCOUNT_FIELDS = {
     "audiobook": "audiobookName",
 }
 COLUMNS = ["source", *EXTENDED_FIELDS]
+COLUMN_TYPES = {
+    **dict.fromkeys(COLUMNS, "string"),
+    "ms_played": "Int64",
+    "skipped": "boolean",
+    "offline": "boolean",
+    "offline_timestamp": "Int64",
+}
 
 
 class ExportError(Exception):
@@ -70,18 +75,12 @@ def load_exports(folder: Path) -> pd.DataFrame:
     for name, content in _read_files(folder):
         rows.extend(_parse(name, content))
 
-    table = pd.DataFrame(rows, columns=COLUMNS)
-    table["ended_at"] = pd.to_datetime(table["ended_at"], utc=True, format="ISO8601")
+    table = pd.DataFrame(rows, columns=COLUMNS).astype(COLUMN_TYPES)
     # Plain UTC without a zone attached; SQL converts it to local time later.
-    table["ended_at"] = table["ended_at"].dt.tz_localize(None)
-    table["ms_played"] = pd.to_numeric(table["ms_played"]).fillna(0).astype("int64")
-    table["offline_timestamp"] = pd.to_numeric(table["offline_timestamp"]).astype("Int64")
-    for column in ("skipped", "offline"):
-        table[column] = table[column].astype("boolean")
-    text = ["source", "track", "artist", "track_uri", "episode", "audiobook", "country"]
-    for column in [*text, "reason_end"]:
-        table[column] = table[column].astype("string")
-    return table
+    ended_at = pd.to_datetime(table["ended_at"], utc=True, format="ISO8601")
+    return table.assign(
+        ended_at=ended_at.dt.tz_localize(None), ms_played=table["ms_played"].fillna(0)
+    )
 
 
 def _is_history(filename: str) -> bool:

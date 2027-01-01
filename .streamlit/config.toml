@@ -4,14 +4,41 @@ toolbarMode = "minimal"
 [browser]
 gatherUsageStats = false
 
+# Serves the font from this folder, so the page asks no other server for it
+[server]
+enableStaticServing = true
+
+[theme]
+font = "'Familjen Grotesk', sans-serif"
+headingFontWeights = [600, 600, 600]
+headingFontSizes = ["2.75rem", "1.5rem", "1.25rem"]
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 600
+baseRadius = "0.5rem"
+
+[[theme.fontFaces]]
+family = "Familjen Grotesk"
+url = "app/static/familjen-grotesk-latin-wght-normal.woff2"
+weight = "400 700"
+unicodeRange = "U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212"
+
+[[theme.fontFaces]]
+family = "Familjen Grotesk"
+url = "app/static/familjen-grotesk-latin-ext-wght-normal.woff2"
+weight = "400 700"
+unicodeRange = "U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0"
+
+# The colors are repeated in dashboard/charts.py, which draws with them
 [theme.light]
-primaryColor = "#008a17"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f6f6f4"
-textColor = "#191919"
+primaryColor = "#018c3f"
+linkColor = "#018c3f"
+backgroundColor = "#faf9fc"
+secondaryBackgroundColor = "#f2f0f7"
+textColor = "#211a34"
 
 [theme.dark]
-primaryColor = "#0aac23"
-backgroundColor = "#191919"
-secondaryBackgroundColor = "#242424"
-textColor = "#efefef"
+primaryColor = "#1bb255"
+linkColor = "#1bb255"
+backgroundColor = "#17132a"
+secondaryBackgroundColor = "#241f3a"
+textColor = "#efedf6"

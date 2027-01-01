@@ -6,8 +6,6 @@ logged hours later. Artists and songs are invented. The same seed always gives
 the same data.
 """
 
-from __future__ import annotations
-
 import json
 import math
 import random
@@ -82,7 +80,7 @@ def write_sample_export(folder: Path, seed: int = 40) -> Path:
     with zipfile.ZipFile(unfinished, "w", zipfile.ZIP_DEFLATED) as archive:
         for index, (year, records) in enumerate(sorted(by_year.items())):
             name = f"Spotify Extended Streaming History/Streaming_History_Audio_{year}_{index}.json"
-            archive.writestr(name, json.dumps(records, ensure_ascii=False, indent=1))
+            archive.writestr(name, json.dumps(records, ensure_ascii=False))
     unfinished.replace(target)
     return target
 

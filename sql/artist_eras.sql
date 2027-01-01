@@ -1,31 +1,35 @@
--- When did each of your top artists have their moment?
+-- When did each of your ten top artists have their moment?
 WITH
 selected AS (
-    SELECT *, date_trunc($grain, play_date)::DATE AS period
+    SELECT artist, date_trunc($grain, day)::DATE AS period, hours_played
     FROM music
-    WHERE play_date BETWEEN $start AND $end
+    WHERE day BETWEEN $start AND $end
 ),
 top_artists AS (
     SELECT artist
     FROM selected
     GROUP BY artist
     ORDER BY sum(hours_played) DESC, artist
-    LIMIT 12
+    LIMIT 10
 ),
-artist_periods AS (
-    SELECT artist, period, sum(hours_played) AS hours
-    FROM selected
-    GROUP BY ALL
+periods AS (
+    SELECT DISTINCT date_trunc($grain, unnest(generate_series(
+        $start::DATE, $end::DATE, INTERVAL 1 DAY
+    )))::DATE AS period
 ),
-ranked AS (
-    SELECT
-        *,
-        rank() OVER (PARTITION BY period ORDER BY hours DESC) AS place,
-        -- The peak decides the order of the rows, earliest era first
-        arg_max(period, hours) OVER (PARTITION BY artist) AS peak
-    FROM artist_periods
+-- Every artist gets a row for every period, so that silence shows as zero
+hours AS (
+    SELECT artist, period, coalesce(sum(hours_played), 0) AS hours
+    FROM top_artists
+    CROSS JOIN periods
+    LEFT JOIN selected USING (artist, period)
+    GROUP BY artist, period
 )
-SELECT artist, period, hours, place, peak
-FROM ranked
-SEMI JOIN top_artists USING (artist)
+SELECT
+    artist,
+    period,
+    hours,
+    -- The best period decides the order of the rows, earliest era first
+    arg_max(period, hours) OVER (PARTITION BY artist) AS peak
+FROM hours
 ORDER BY peak, artist, period;

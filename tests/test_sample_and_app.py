@@ -11,6 +11,7 @@ from streamlit.testing.v1 import AppTest
 from dashboard import charts, settings
 from dashboard.database import build_database, run_query
 from dashboard.sample import LATE_PHASES, make_records, write_sample_export
+from dashboard.text import span
 
 from .conftest import account, extended
 
@@ -52,8 +53,9 @@ def test_numbers_agree_with_plain_python(sample):
     assert top["artist"].tolist() == [name for name, _ in hours.most_common(10)]
     assert top["hours"].tolist() == pytest.approx([value for _, value in hours.most_common(10)])
 
-    monthly = run_query(db, "listening_over_time", grain="month", **ALL_TIME)
-    assert monthly["hours"].sum() == pytest.approx(summary["hours"])
+    monthly = run_query(db, "timeline", grain="month", **ALL_TIME)
+    both = monthly["day_hours"].sum() + monthly["night_hours"].sum()
+    assert both == pytest.approx(summary["hours"])
 
 
 def test_the_hidden_late_phases_are_found(sample):
@@ -65,6 +67,40 @@ def test_the_hidden_late_phases_are_found(sample):
 
 
 # --- the page ---------------------------------------------------------------
+
+
+def test_every_tooltip_has_data_behind_it(sample):
+    """A tooltip for a missing column doesn't fail, it just says "undefined"."""
+    db = build_database(sample)
+    drawn = {
+        "timeline": charts.timeline(
+            run_query(db, "timeline", grain="week", **ALL_TIME), charts.LIGHT, "week"
+        ),
+        "artist_eras": charts.artist_eras(
+            run_query(db, "artist_eras", grain="month", **ALL_TIME), charts.LIGHT, "month"
+        ),
+        "week_rhythm": charts.week_rhythm(run_query(db, "week_rhythm", **ALL_TIME), charts.LIGHT),
+        "late_nights": charts.late_nights(
+            run_query(db, "late_night_weeks", **ALL_TIME), charts.LIGHT
+        ),
+    }
+    for name, chart in drawn.items():
+        spec = chart.to_dict()
+        columns = {column for rows in spec["datasets"].values() for column in rows[0]}
+        for layer in spec["layer"]:
+            for tooltip in layer["encoding"].get("tooltip", []):
+                assert tooltip["field"] in columns, name
+
+
+def test_artist_hills_never_overlap(sample):
+    data = run_query(build_database(sample), "artist_eras", grain="month", **ALL_TIME)
+    spec = charts.artist_eras(data, charts.LIGHT, "month").to_dict()
+    rows = [row for rows in spec["datasets"].values() for row in rows]
+    assert all(row["base"] <= row["top"] < row["next"] for row in rows)
+
+
+def lists(page):
+    return [block.proto.body for block in page.get("html") if "<ol>" in block.proto.body]
 
 
 @pytest.fixture
@@ -81,32 +117,56 @@ def open_page(monkeypatch, sample):
 
 def test_page_with_every_period(open_page, tmp_path):
     page = open_page(tmp_path)
-    assert "sample data" in page.info[0].value
+    assert any("Sample data" in caption.value for caption in page.caption)
     for period in page.selectbox[0].options:
         page.selectbox[0].set_value(period).run()
         assert not page.exception, period
-        assert len(page.subheader) >= 8, period
+        assert "Artist eras" in [header.value for header in page.header], period
 
 
 def test_page_ranked_by_plays(open_page, tmp_path):
     page = open_page(tmp_path)
+    assert " h</span>" in lists(page)[0]
     page.button_group[0].set_value("Plays").run()
     assert not page.exception
-    assert "Top artists by plays" in [heading.value for heading in page.subheader]
+    assert " plays</span>" in lists(page)[0]
+
+
+def test_page_shows_the_sql(open_page, tmp_path):
+    page = open_page(tmp_path)
+    assert not page.code
+    page.toggle[0].set_value(True).run()
+    assert not page.exception
+    assert len(page.code) == 9
+    assert all("{{" not in block.value for block in page.code)
+
+
+def test_page_with_custom_dates(open_page, tmp_path):
+    page = open_page(tmp_path)
+    page.selectbox[0].set_value("Custom").run()
+    page.date_input[0].set_value((date(2026, 9, 1), date(2026, 9, 20))).run()
+    assert not page.exception
+    assert page.title[0].value.startswith("26 hours")
+    assert "Artist eras" not in [header.value for header in page.header]  # too short for eras
+    # Halfway through picking there is only a start date
+    page.date_input[0].set_value((date(2026, 7, 1),)).run()
+    assert not page.exception
+    assert "end date" in page.info[0].value
 
 
 def test_page_with_account_data(open_page, tmp_path):
-    records = [account(f"2025-{month:02d}-03 20:15", track="$5 *Song*") for month in range(1, 13)]
+    records = [account(f"2025-{month:02d}-03 20:15", track="<b>$5</b>") for month in range(1, 13)]
     (tmp_path / "StreamingHistory_music_0.json").write_text(json.dumps(records))
     page = open_page(tmp_path)
-    assert not page.info
-    assert any("Skips are only in" in caption.value for caption in page.caption)
+    assert not any("Sample data" in caption.value for caption in page.caption)
+    assert any("what you skipped" in caption.value for caption in page.caption)
+    assert "&lt;b&gt;$5&lt;/b&gt;" in lists(page)[1]  # names are text, never HTML
 
 
 def test_page_with_a_single_play(open_page, tmp_path):
     path = tmp_path / "Streaming_History_Audio_2025_0.json"
     path.write_text(json.dumps([extended("2025-07-01T10:00:00Z")]))
-    assert open_page(tmp_path).metric[1].value == "1"
+    assert open_page(tmp_path).metric[0].value == "1"
 
 
 def test_page_notices_new_files(open_page, tmp_path):
@@ -115,7 +175,7 @@ def test_page_notices_new_files(open_page, tmp_path):
     page = open_page(tmp_path)
     more = [extended("2025-07-02T10:00:00Z"), extended("2025-07-03T10:00:00Z")]
     (tmp_path / "Streaming_History_Audio_2025_1.json").write_text(json.dumps(more))
-    assert page.run().metric[1].value == "3"
+    assert page.run().metric[0].value == "3"
 
 
 @pytest.mark.parametrize(
@@ -127,20 +187,14 @@ def test_page_explains_bad_files(open_page, tmp_path, content, message):
     assert message in open_page(tmp_path).error[0].value
 
 
-def test_chart_rows_follow_the_query_order(sample):
-    db = build_database(sample)
-    data = run_query(db, "artist_eras", grain="month", **ALL_TIME)
-    chart = charts.artist_eras(data, charts.LIGHT, "month").to_dict()
-    assert chart["layer"][0]["encoding"]["y"]["sort"] == list(dict.fromkeys(data["artist"]))
-
-
-def test_page_with_custom_dates(open_page, tmp_path):
-    page = open_page(tmp_path)
-    page.selectbox[0].set_value("Custom").run()
-    page.date_input[0].set_value((date(2026, 7, 1), date(2026, 9, 15))).run()
-    assert not page.exception
-    assert page.subheader[0].value == "Listening by week"
-    # Halfway through picking there is only a start date
-    page.date_input[0].set_value((date(2026, 7, 1),)).run()
-    assert not page.exception
-    assert "end date" in page.info[-1].value
+@pytest.mark.parametrize(
+    ("first", "last", "expected"),
+    [
+        (date(2024, 2, 5), date(2024, 2, 25), "5 to 25 February 2024"),
+        (date(2024, 7, 15), date(2024, 8, 11), "15 July to 11 August 2024"),
+        (date(2024, 12, 30), date(2025, 1, 12), "30 December 2024 to 12 January 2025"),
+        (date(2024, 2, 5), date(2024, 2, 5), "5 February 2024"),
+    ],
+)
+def test_dates_read_naturally(first, last, expected):
+    assert span(first, last) == expected

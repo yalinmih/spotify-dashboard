@@ -6,18 +6,15 @@
 -- when you zoom in on it. The period is only applied at the very end.
 WITH
 weeks AS (
-    SELECT unnest(generate_series(
-        date_trunc('week', min(night_of))::TIMESTAMP,
-        date_trunc('week', max(play_date))::TIMESTAMP,
-        INTERVAL 7 DAY
-    ))::DATE AS week
-    FROM music
+    SELECT DISTINCT date_trunc('week', unnest(generate_series(
+        (SELECT min(day) FROM music), (SELECT max(day) FROM music), INTERVAL 1 DAY
+    )))::DATE AS week
 ),
 listening AS (
     SELECT
-        date_trunc('week', night_of)::DATE AS week,
+        date_trunc('week', day)::DATE AS week,
         sum(hours_played) AS hours,
-        coalesce(sum(hours_played) FILTER (is_late_night), 0) AS night_hours
+        sum(hours_played) FILTER (is_late_night) AS night_hours
     FROM music
     GROUP BY ALL
 ),

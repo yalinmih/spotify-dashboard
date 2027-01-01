@@ -3,8 +3,6 @@
 Every question the dashboard asks is one file in the sql/ folder.
 """
 
-from __future__ import annotations
-
 import re
 from pathlib import Path
 
@@ -16,30 +14,29 @@ from .load import load_exports
 from .timezones import COUNTRY_TIMEZONES
 
 
-def build_database(
-    folder: Path, home_timezone: str = settings.HOME_TIMEZONE
-) -> duckdb.DuckDBPyConnection:
+def build_database(folder: Path) -> duckdb.DuckDBPyConnection:
     """Load a folder of exports into an in-memory database with a clean `plays` table."""
-    raw = load_exports(folder)
-    timezones = pd.DataFrame(COUNTRY_TIMEZONES.items(), columns=["country", "timezone"])
-
+    tables = {
+        "raw": load_exports(folder),
+        "country_timezones": pd.DataFrame(
+            COUNTRY_TIMEZONES.items(), columns=["country", "timezone"]
+        ),
+    }
     db = duckdb.connect()
-    db.register("raw_table", raw)
-    db.register("timezone_table", timezones)
-    db.execute("CREATE TABLE raw AS SELECT * FROM raw_table")
-    db.execute("CREATE TABLE country_timezones AS SELECT * FROM timezone_table")
-    db.unregister("raw_table")
-    db.unregister("timezone_table")
+    for name, table in tables.items():
+        db.register("incoming", table)
+        db.execute(f"CREATE TABLE {name} AS FROM incoming")
+        db.unregister("incoming")
 
     db.execute(
         load_sql("build_plays"),
         {
-            "home_timezone": home_timezone,
+            "home_timezone": settings.HOME_TIMEZONE,
             "min_play_ms": settings.MIN_PLAY_MS,
             "night_ends_at": settings.NIGHT_ENDS_AT,
         },
     )
-    db.execute("CREATE VIEW music AS SELECT * FROM plays WHERE kind = 'music'")
+    db.execute("CREATE VIEW music AS FROM plays WHERE kind = 'music'")
     return db
 
 

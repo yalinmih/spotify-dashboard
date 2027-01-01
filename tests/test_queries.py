@@ -34,10 +34,9 @@ def test_summary(load):
     summary = run_query(load(**{AUDIO: records}), "summary", **YEAR).iloc[0]
     assert summary["plays"] == 3
     assert summary["artists"] == 2
-    assert summary["songs"] == 3  # same title by another artist is another song
     assert summary["hours"] == pytest.approx(2 + 59 / 3600)
     assert summary["late_night_share"] == pytest.approx(1 / (2 + 59 / 3600))
-    assert summary["longest_streak"] == 2
+    assert summary["longest_streak"] == 1  # 1 am on the 2nd still counts as the 1st
 
 
 def test_streak_over_a_new_year(load):
@@ -52,13 +51,23 @@ def test_period_without_music(load):
     quiet = {"start": date(2025, 6, 1), "end": date(2025, 6, 30)}
     summary = run_query(db, "summary", **quiet).iloc[0]
     assert (summary["hours"], summary["plays"], summary["longest_streak"]) == (0, 0, 0)
-    assert run_query(db, "listening_over_time", grain="week", **quiet)["hours"].sum() == 0
+    days = run_query(db, "timeline", grain="day", **quiet)
+    assert len(days) == 30 and days["day_hours"].sum() == 0
 
 
 def test_months_without_music_are_shown_as_zero(load):
     db = load(**{AUDIO: [play(date(2025, 1, 5), ms=HOUR), play(date(2025, 3, 5), ms=2 * HOUR)]})
-    data = run_query(db, "listening_over_time", grain="month", **YEAR)
-    assert data["hours"].tolist() == pytest.approx([1, 0, 2] + [0] * 9)
+    data = run_query(db, "timeline", grain="month", **YEAR)
+    assert data["day_hours"].tolist() == pytest.approx([1, 0, 2] + [0] * 9)
+
+
+def test_timeline_splits_at_midnight_and_5_am(load):
+    saturday = date(2025, 1, 11)
+    records = [play(saturday, hour=h, ms=HOUR, track=str(h)) for h in (1, 4, 5, 23)]
+    data = run_query(load(**{AUDIO: records}), "timeline", grain="day", **YEAR).set_index("period")
+    # 1 am and 4 am still belong to Friday night, 5 am starts Saturday
+    assert data.loc["2025-01-10"].tolist() == pytest.approx([0, 2])
+    assert data.loc["2025-01-11"].tolist() == pytest.approx([2, 0])
 
 
 def test_ranking_by_hours_and_by_plays(load):
@@ -76,6 +85,12 @@ def test_same_song_on_two_albums_is_one_song(load):
     ]
     data = run_query(load(**{AUDIO: records}), "top_tracks", rank_by="plays", **YEAR)
     assert data["plays"].tolist() == [2]
+
+
+def test_same_title_by_two_artists_is_two_songs(load):
+    records = [play(date(2025, 1, d), track="Hit", artist=a) for d, a in ((1, "A"), (2, "B"))]
+    data = run_query(load(**{AUDIO: records}), "top_tracks", rank_by="plays", **YEAR)
+    assert data["artist"].tolist() == ["A", "B"]
 
 
 def test_week_rhythm_is_an_average(load):
@@ -120,26 +135,23 @@ def test_two_phases_stay_apart(load):
     assert run_query(db, "late_night_phases", **period)["weeks"].tolist() == [2, 2]
 
 
-def test_obsession_counts_any_seven_days(load):
+def test_on_repeat_counts_any_seven_days(load):
     repeat = [play(day, track="Loop", hour=h) for day in days(date(2025, 1, 4), 7) for h in (9, 10)]
     outside = [play(date(2025, 1, 11), track="Loop"), play(date(2025, 5, 1), track="Loop")]
-    data = run_query(load(**{AUDIO: repeat + outside}), "obsessions", **YEAR).iloc[0]
+    data = run_query(load(**{AUDIO: repeat + outside}), "on_repeat", **YEAR).iloc[0]
     assert data["plays_in_week"] == 14
-    assert data["all_plays"] == 16
-    assert data["first_day"].date() == date(2025, 1, 4)
     assert data["last_day"].date() == date(2025, 1, 10)
 
 
-def test_discoveries(load):
+def test_new_artists(load):
     records = [play(date(2025, 1, 1), artist="Always known")]
-    records += [play(day, artist="Stayed") for day in days(date(2025, 6, 1), 10)]
-    records += [play(date(2025, 6, 9), artist="Passed by")]
-    records += [play(date(2025, 6, 9), artist="Always known")]
-    data = run_query(load(**{AUDIO: records}), "discoveries", grain="month", **YEAR)
-    assert data["period"].dt.month.tolist() == [4, 5, 6, 7, 8, 9, 10, 11, 12]
-    june = data[data["period"].dt.month == 6].iloc[0]
-    assert (june["stayed"], june["passed_by"], june["best_find"]) == (1, 1, "Stayed")
-    assert data["stayed"].sum() + data["passed_by"].sum() == 2
+    records += [play(date(2025, 2, 1), artist="Too early to tell")]
+    records += [play(day, artist="New") for day in days(date(2025, 6, 1), 10)]
+    records += [play(date(2026, 2, 1), artist="New")]  # later plays count too
+    records += [play(date(2025, 6, 9), artist=name) for name in ("Heard once", "Always known")]
+    data = run_query(load(**{AUDIO: records}), "new_artists", **YEAR)
+    assert data["artist"].tolist() == ["New"]
+    assert data["plays"].tolist() == [11]
 
 
 def test_skips_need_ten_starts(load):
@@ -147,7 +159,7 @@ def test_skips_need_ten_starts(load):
     often.append(play(date(2025, 1, 10), track="Often"))
     rarely = [play(d, track="Rarely", reason_end="fwdbtn") for d in days(date(2025, 1, 1), 9)]
     liked = [play(d, track="Liked") for d in days(date(2025, 1, 1), 20)]
-    data = run_query(load(**{AUDIO: often + rarely + liked}), "skips", **YEAR)
+    data = run_query(load(**{AUDIO: often + rarely + liked}), "often_skipped", **YEAR)
     assert data["track"].tolist() == ["Often"]
     assert data["skip_rate"][0] == pytest.approx(0.9)
 
@@ -158,8 +170,8 @@ def test_artist_eras_are_ordered_by_peak(load):
     records += [play(date(2025, 2, 2), artist="Autumn")]
     data = run_query(load(**{AUDIO: records}), "artist_eras", grain="month", **YEAR)
     assert data["artist"].drop_duplicates().tolist() == ["Winter", "Autumn"]
-    winners = data[data["place"] == 1]
-    assert winners["artist"].tolist() == ["Winter", "Autumn"]
+    assert len(data) == 2 * 12  # silent months are there too
+    assert data["hours"].sum() == pytest.approx(3.05)
 
 
 def test_zooming_in_does_not_make_a_phase_disappear(load):
@@ -171,7 +183,9 @@ def test_zooming_in_does_not_make_a_phase_disappear(load):
 
 
 def test_one_play_after_midnight_on_a_monday(load):
-    # It belongs to Sunday night, which is a different week from Monday
+    # It belongs to Sunday, and so to the week before
     db = load(**{AUDIO: [play(date(2025, 1, 6), hour=1)]})
-    monday = {"start": date(2025, 1, 6), "end": date(2025, 1, 6)}
-    assert len(run_query(db, "late_night_weeks", **monday)) == 1
+    sunday = date(2025, 1, 5)
+    assert run_query(db, "about_data")["first_day"][0].date() == sunday
+    weeks = run_query(db, "late_night_weeks", start=sunday, end=sunday)
+    assert weeks["week"][0].date() == date(2024, 12, 30)

@@ -22,7 +22,7 @@ def rows(db, columns="*"):
 def test_times_are_local_start_times(load):
     # Ends 22:30 UTC after 200 s, so it started 22:26:40 UTC. Berlin is +2 in summer.
     db = load(**{AUDIO: [extended("2025-07-01T22:30:00Z")]})
-    assert rows(db, "started_at, play_hour, is_late_night, night_of") == [
+    assert rows(db, "started_at, play_hour, is_late_night, day") == [
         (datetime(2025, 7, 2, 0, 26, 40), 0, True, date(2025, 7, 1))
     ]
 

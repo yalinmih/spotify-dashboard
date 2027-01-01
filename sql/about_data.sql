@@ -5,8 +5,7 @@ SELECT
     count(*) FILTER (kind = 'music') AS music_records,
     count(*) FILTER (kind = 'unknown') AS nameless_records,
     coalesce(sum(hours_played) FILTER (kind IN ('podcast', 'audiobook')), 0) AS spoken_hours,
-    min(play_date) FILTER (kind = 'music') AS first_day,
-    max(play_date) FILTER (kind = 'music') AS last_day,
-    count(DISTINCT country) AS countries,
+    min(day) FILTER (kind = 'music') AS first_day,
+    max(day) FILTER (kind = 'music') AS last_day,
     coalesce(bool_or(is_skip IS NOT NULL), false) AS has_skips
 FROM plays;

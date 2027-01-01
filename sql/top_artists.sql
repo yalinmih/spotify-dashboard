@@ -2,10 +2,9 @@
 SELECT
     artist,
     sum(hours_played) AS hours,
-    count(*) FILTER (is_play) AS plays,
-    count(DISTINCT track) FILTER (is_play) AS songs
+    count(*) FILTER (is_play) AS plays
 FROM music
-WHERE play_date BETWEEN $start AND $end
+WHERE day BETWEEN $start AND $end
 GROUP BY artist
 ORDER BY CASE $rank_by WHEN 'plays' THEN plays ELSE hours END DESC, artist
 LIMIT 10;
