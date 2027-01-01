@@ -9,12 +9,12 @@ import pandas as pd
 import streamlit as st
 
 from dashboard import charts, settings
-from dashboard.database import build_database, load_sql, run_query
+from dashboard.database import build_database, run_query
 from dashboard.load import ExportError, find_history_files
 from dashboard.sample import write_sample_export
 from dashboard.text import hours, markdown, span
 
-OWN_DATA_GUIDE = "https://github.com/yalinmih/spotify-dashboard#use-your-own-data"
+REPOSITORY = "https://github.com/yalinmih/spotify-dashboard"
 
 
 def main() -> None:
@@ -36,8 +36,8 @@ def main() -> None:
         )
         st.stop()
 
-    period, rank_by, show_sql = top_row(about, is_sample)
-    page = Page(db, period, rank_by, show_sql)
+    period, rank_by = top_row(about, is_sample)
+    page = Page(db, period, rank_by)
     page.headline()
     page.timeline()
     page.favourites()
@@ -76,15 +76,16 @@ def open_database(folder: Path, files: tuple) -> duckdb.DuckDBPyConnection:
 # --- filters ---------------------------------------------------------------
 
 
-def top_row(about: pd.Series, is_sample: bool) -> tuple[dict, str, bool]:
+def top_row(about: pd.Series, is_sample: bool) -> tuple[dict, str]:
     """The name of the page on the left, the controls on the right."""
     first_day, last_day = about["first_day"].date(), about["last_day"].date()
     with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
-        with st.container(width="stretch", gap=None):
+        with st.container(width="stretch", gap=None, key="page-name"):
             st.markdown("**Spotify listening dashboard**")
             if is_sample:
-                st.caption(f"Sample data, made-up artists. [Use your own]({OWN_DATA_GUIDE})")
-        show_sql = st.toggle("Show the SQL")
+                st.caption(
+                    f"Sample data, made-up artists. [Use your own]({REPOSITORY}#use-your-own-data)"
+                )
         rank_by = st.segmented_control(
             "Rank by",
             ["Hours", "Plays"],
@@ -119,7 +120,7 @@ def top_row(about: pd.Series, is_sample: bool) -> tuple[dict, str, bool]:
             st.info("Pick an end date too.")
             st.stop()
         start, end = picked
-    return {"start": start, "end": end}, rank_by.lower(), show_sql
+    return {"start": start, "end": end}, rank_by.lower()
 
 
 # --- sections --------------------------------------------------------------
@@ -128,11 +129,10 @@ def top_row(about: pd.Series, is_sample: bool) -> tuple[dict, str, bool]:
 class Page:
     """The sections of the page, top to bottom, for one period."""
 
-    def __init__(self, db: duckdb.DuckDBPyConnection, period: dict, rank_by: str, show_sql: bool):
+    def __init__(self, db: duckdb.DuckDBPyConnection, period: dict, rank_by: str):
         self.db = db
         self.period = period
         self.rank_by = rank_by
-        self.show_sql = show_sql
         self.days = (period["end"] - period["start"]).days + 1
         self.colors = charts.DARK if st.context.theme.type == "dark" else charts.LIGHT
 
@@ -177,7 +177,6 @@ class Page:
                 "After midnight": f"{self.summary['late_night_share']:.0%}",
             }.items():
                 st.metric(label, value, width="content")
-        self.behind("timeline", data)
 
     def favourites(self) -> None:
         left, right = st.columns(2, gap="large")
@@ -198,7 +197,6 @@ class Page:
                     unit,
                     self.colors.music,
                 )
-                self.behind(query, data)
 
     def eras(self) -> None:
         if self.days < 60:
@@ -211,7 +209,6 @@ class Page:
             charts.artist_eras(data, self.colors, grain),
             f"Hours per {grain} for each of the ten top artists, in order of their best {grain}.",
         )
-        self.behind("artist_eras", data)
 
     def week(self) -> None:
         data = self.ask("week_rhythm")
@@ -224,7 +221,6 @@ class Page:
             charts.week_rhythm(data, self.colors),
             "Average minutes of music for every hour of the week.",
         )
-        self.behind("week_rhythm", data)
 
     def late_nights(self) -> None:
         weeks, phases = self.ask("late_night_weeks"), self.ask("late_night_phases")
@@ -257,7 +253,6 @@ class Page:
                 self.colors.night,
                 full=1,
             )
-        self.behind("late_night_weeks", weeks)
 
     def details(self, has_skips: bool) -> None:
         left, middle, right = st.columns(3, gap="large")
@@ -272,7 +267,6 @@ class Page:
                 "{:,} plays",
                 self.colors.music,
             )
-            self.behind("on_repeat", data)
         with middle:
             st.header("Often skipped", anchor=False)
             data = self.ask("often_skipped")
@@ -290,7 +284,6 @@ class Page:
                     self.colors.quiet,
                     full=1,
                 )
-                self.behind("often_skipped", data)
         with right:
             st.header("New favourites", anchor=False)
             data = self.ask("new_artists")
@@ -308,19 +301,6 @@ class Page:
                     "{:,} plays",
                     self.colors.music,
                 )
-                self.behind("new_artists", data)
-
-    def behind(self, query: str, data: pd.DataFrame) -> None:
-        """The query and the numbers behind a section, if the switch is on."""
-        if not self.show_sql:
-            return
-        sql, table = st.tabs(["SQL", "Data"])
-        sql.code(load_sql(query), language="sql", height=320)
-        dates = {
-            column: st.column_config.DateColumn(format="YYYY-MM-DD")
-            for column in data.select_dtypes("datetime")
-        }
-        table.dataframe(data, hide_index=True, column_config=dates, height=320)
 
 
 def show_about(about: pd.Series) -> None:
@@ -334,6 +314,7 @@ def show_about(about: pd.Series) -> None:
 - A play counts from 30 seconds, like on Spotify. Hours include shorter plays too.
 - A day runs from 5 am to 5 am, so 1 am on Saturday still belongs to Friday night.
 - Times are local. Records without a country use {settings.HOME_TIMEZONE}.
+- Every number comes from a SQL query. [Read them on GitHub]({REPOSITORY}/tree/main/sql).
 """
         )
 

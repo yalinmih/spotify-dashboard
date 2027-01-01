@@ -5,6 +5,13 @@
     padding-top: 5.5rem; /* clears the toolbar that Streamlit adds to the live site */
 }
 
+/* On a phone, the controls go below the name of the page */
+@media (max-width: 640px) {
+    :has(> .st-key-page-name) {
+        flex-basis: 100% !important;
+    }
+}
+
 /* The sentence at the top is the title of the page */
 h1 {
     line-height: 1.06 !important;

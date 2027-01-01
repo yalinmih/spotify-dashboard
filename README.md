@@ -23,7 +23,6 @@ To see your own listening, [run it on your computer](#-running-the-project). You
 - **Late-night phases:** weeks in a row with unusually much listening after midnight
 - **On repeat, often skipped and new favourites**
 - **Any period:** all time, a single year or your own dates
-- **Show the SQL:** one switch reveals the query and the data behind every section
 
 ## 🛠️ The process
 

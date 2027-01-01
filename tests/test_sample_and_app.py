@@ -132,15 +132,6 @@ def test_page_ranked_by_plays(open_page, tmp_path):
     assert " plays</span>" in lists(page)[0]
 
 
-def test_page_shows_the_sql(open_page, tmp_path):
-    page = open_page(tmp_path)
-    assert not page.code
-    page.toggle[0].set_value(True).run()
-    assert not page.exception
-    assert len(page.code) == 9
-    assert all("{{" not in block.value for block in page.code)
-
-
 def test_page_with_custom_dates(open_page, tmp_path):
     page = open_page(tmp_path)
     page.selectbox[0].set_value("Custom").run()
