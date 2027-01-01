@@ -2,7 +2,7 @@
 
 .block-container {
     max-width: 1080px;
-    padding-top: 3rem;
+    padding-top: 5.5rem; /* clears the toolbar that Streamlit adds to the live site */
 }
 
 /* The sentence at the top is the title of the page */
