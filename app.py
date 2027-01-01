@@ -14,6 +14,8 @@ from dashboard.database import build_database, load_sql, run_query
 from dashboard.load import ExportError, find_history_files
 from dashboard.sample import write_sample_export
 
+OWN_DATA_GUIDE = "https://github.com/yalinmih/spotify-dashboard#use-your-own-data"
+
 st.set_page_config(page_title="Spotify listening dashboard", page_icon="🎧", layout="wide")
 st.markdown(
     "<style>.block-container {max-width: 1120px; padding-top: 3.5rem;}</style>",
@@ -41,8 +43,8 @@ def main() -> None:
     headline = st.empty()
     if is_sample:
         st.info(
-            "This is sample data with made-up artists. Put your own Spotify export into "
-            "`data/raw` and reload to see yours.",
+            "This is sample data with made-up artists. Want to see your own? "
+            f"[Here's how]({OWN_DATA_GUIDE}).",
             icon="🧪",
         )
 

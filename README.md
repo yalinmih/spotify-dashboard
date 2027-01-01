@@ -2,7 +2,9 @@
 
 Turns your Spotify data export into a dashboard: what you listened to, when, and which songs you couldn't stop playing.
 
-**[▶ Try the live demo](https://yalin-spotify.streamlit.app)** with made-up artists and songs. To see your own, run it on your computer. Your data stays there.
+**[▶ Open the live dashboard](https://yalin-spotify.streamlit.app)**. Nothing to install. It shows sample data with made-up artists.
+
+To see your own listening, [run it on your computer](#-running-the-project). Your data stays there.
 
 ## 📦 Technologies
 
