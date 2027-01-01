@@ -39,14 +39,6 @@ Turns your Spotify data export into a dashboard: what you listened to, when, and
 Spotify's JSON files  →  load.py  →  build_plays.sql  →  one .sql file per question  →  charts.py
 ```
 
-## 💡 How it can be improved
-
-- Run it on a full real export. So far it has only seen sample data in the same format.
-- Upload the zip on the page instead of copying it into a folder
-- Compare two periods side by side
-- Add genres, which Spotify's export doesn't include
-- Handle countries with several time zones better. The US, for example, always uses New York time.
-
 ## 🚀 Running the project
 
 You need Python 3.11 or newer.
