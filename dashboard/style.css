@@ -24,9 +24,15 @@ h2 {
     letter-spacing: -0.01em !important;
 }
 
+/* Streamlit fades the whole caption, links included; fade only the text, and a bit less */
+[data-testid="stCaptionContainer"] {
+    opacity: 1 !important;
+}
+
 [data-testid="stCaptionContainer"] p {
     font-size: 1rem;
     max-width: 46em;
+    color: color-mix(in srgb, var(--text) 74%, transparent);
 }
 
 /* Ranked lists: name and detail on the left, number on the right, bar below */
@@ -66,15 +72,19 @@ h2 {
 .list .detail {
     margin-left: 0.3em;
     font-weight: 400;
-    opacity: 0.68;
+    opacity: 0.74;
 }
 
-/* In a narrow column the detail gets its own line */
+/* In a narrow column the detail gets its own line, and long names wrap */
 @container (max-width: 400px) {
+    .list .name {
+        white-space: normal;
+    }
+
     .list .detail {
         display: block;
         margin-left: 0;
-        white-space: normal;
+        white-space: inherit;
     }
 }
 

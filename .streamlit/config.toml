@@ -28,13 +28,24 @@ url = "app/static/familjen-grotesk-latin-ext-wght-normal.woff2"
 weight = "400 700"
 unicodeRange = "U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0"
 
-# The colors are repeated in dashboard/charts.py, which draws with them
+# All colors of the page and the charts. Streamlit redraws the charts when the theme changes.
+# Categorical: music (before midnight), night (after midnight), quiet, text.
+# Sequential: few to many minutes before midnight. Diverging: the same after midnight.
 [theme.light]
-primaryColor = "#018c3f"
-linkColor = "#018c3f"
+primaryColor = "#006d30"
+linkColor = "#006d30"
 backgroundColor = "#faf9fc"
 secondaryBackgroundColor = "#f2f0f7"
 textColor = "#211a34"
+chartCategoricalColors = ["#018c3f", "#7144df", "#cbc9d4", "#211a34"]
+chartSequentialColors = [
+    "#edecf2", "#cce8d1", "#addfb6", "#87d197", "#5ec077",
+    "#25ad56", "#069544", "#057c38", "#00652b", "#004e1f",
+]
+chartDivergingColors = [
+    "#edecf2", "#dedbfa", "#cfc9fd", "#bbb1ff", "#a797fa",
+    "#927cf0", "#7e63de", "#6a4cc5", "#563aa4", "#422b83",
+]
 
 [theme.dark]
 primaryColor = "#1bb255"
@@ -42,3 +53,12 @@ linkColor = "#1bb255"
 backgroundColor = "#17132a"
 secondaryBackgroundColor = "#241f3a"
 textColor = "#efedf6"
+chartCategoricalColors = ["#1bb255", "#a787f6", "#55526a", "#efedf6"]
+chartSequentialColors = [
+    "#201c34", "#14391e", "#164d27", "#10632e", "#047b37",
+    "#009442", "#20ac54", "#42c36a", "#77d78e", "#a8ebb5",
+]
+chartDivergingColors = [
+    "#201c34", "#302a4e", "#41376a", "#53458c", "#6654ae",
+    "#7c65d2", "#917aef", "#a694fd", "#bdb3ff", "#d6d2fd",
+]

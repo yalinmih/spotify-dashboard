@@ -20,6 +20,7 @@ REPOSITORY = "https://github.com/yalinmih/spotify-dashboard"
 def main() -> None:
     st.set_page_config(page_title="Spotify listening dashboard", page_icon="🎧", layout="wide")
     st.html(settings.ROOT / "dashboard" / "style.css")
+    st.html(f"<style>:root {{{color_variables()}}}</style>")
 
     folder, is_sample = choose_data()
     try:
@@ -134,7 +135,6 @@ class Page:
         self.period = period
         self.rank_by = rank_by
         self.days = (period["end"] - period["start"]).days + 1
-        self.colors = charts.DARK if st.context.theme.type == "dark" else charts.LIGHT
 
     def ask(self, query: str, **params) -> pd.DataFrame:
         return run_query(self.db, query, rank_by=self.rank_by, **self.period, **params)
@@ -158,14 +158,14 @@ class Page:
                 f" The nights ran latest from {span(latest['first_day'], latest['last_day'])},"
                 f" when {latest['night_share']:.0%} of it was after midnight."
             )
-        st.markdown(text)
+        st.markdown(text, width=760)  # leaves room for the toolbar of the chart below
         self.summary = summary
 
     def timeline(self) -> None:
         grain = "day" if self.days <= 120 else "week" if self.days <= 1300 else "month"
         data = self.ask("timeline", grain=grain)
         draw(
-            charts.timeline(data, self.colors, grain),
+            charts.timeline(data, grain),
             f"Hours of music per {grain}, before midnight above the line and after midnight below.",
         )
         streak = int(self.summary["longest_streak"])
@@ -195,7 +195,7 @@ class Page:
                     data["artist"] if name == "track" else None,
                     data[self.rank_by],
                     unit,
-                    self.colors.music,
+                    "music",
                 )
 
     def eras(self) -> None:
@@ -206,7 +206,7 @@ class Page:
         st.header("Artist eras", anchor=False)
         st.caption("When your ten top artists had their moment. Higher means more hours.")
         draw(
-            charts.artist_eras(data, self.colors, grain),
+            charts.artist_eras(data, grain),
             f"Hours per {grain} for each of the ten top artists, in order of their best {grain}.",
         )
 
@@ -218,7 +218,7 @@ class Page:
             f" The busiest hour averages {data['minutes_per_day'].max():.0f} minutes."
         )
         draw(
-            charts.week_rhythm(data, self.colors),
+            charts.week_rhythm(data),
             "Average minutes of music for every hour of the week.",
         )
 
@@ -237,7 +237,7 @@ class Page:
             text += f" These are the six strongest of {len(phases)} phases."
         st.caption(text)
         draw(
-            charts.late_nights(weeks, self.colors),
+            charts.late_nights(weeks),
             "Share of listening after midnight per week, with late-night phases in violet.",
         )
         if len(phases):
@@ -250,7 +250,7 @@ class Page:
                 ),
                 phases["night_share"],
                 "{:.0%}",
-                self.colors.night,
+                "night",
                 full=1,
             )
 
@@ -265,7 +265,7 @@ class Page:
                 data["artist"] + ", " + data["last_day"].map(lambda value: f"{value:%b\u00a0%Y}"),
                 data["plays_in_week"],
                 "{:,} plays",
-                self.colors.music,
+                "music",
             )
         with middle:
             st.header("Often skipped", anchor=False)
@@ -281,7 +281,7 @@ class Page:
                     data["artist"],
                     data["skip_rate"],
                     "{:.0%}",
-                    self.colors.quiet,
+                    "quiet",
                     full=1,
                 )
         with right:
@@ -299,7 +299,7 @@ class Page:
                     data["first_day"].map(lambda value: f"since {value:%b %Y}"),
                     data["plays"],
                     "{:,} plays",
-                    self.colors.music,
+                    "music",
                 )
 
 
@@ -322,8 +322,18 @@ def show_about(about: pd.Series) -> None:
 # --- small helpers ---------------------------------------------------------
 
 
+def color_variables() -> str:
+    """The chart colors as CSS variables that follow the theme, for the lists."""
+    light = st.get_option("theme.light.chartCategoricalColors")
+    dark = st.get_option("theme.dark.chartCategoricalColors")
+    return " ".join(
+        f"--{name}: light-dark({day}, {night});"
+        for name, day, night in zip(charts.COLOR_NAMES, light, dark, strict=True)
+    )
+
+
 def draw(chart, description: str) -> None:
-    st.altair_chart(chart, width="stretch", theme=None, alt=description)
+    st.altair_chart(chart, width="stretch", alt=description)
 
 
 def show_list(names, details, values, unit: str, color: str, full: float | None = None) -> None:
@@ -334,7 +344,7 @@ def show_list(names, details, values, unit: str, color: str, full: float | None 
         f'<li><span class="name" title="{escape(name)}">{escape(name)}'
         f' <span class="detail">{escape(detail)}</span></span>'
         f"<span>{unit.format(value)}</span>"
-        f'<span class="bar"><i style="width:{value / full:.1%};background:{color}"></i>'
+        f'<span class="bar"><i style="width:{value / full:.1%};background:var(--{color})"></i>'
         "</span></li>"
         for name, detail, value in zip(names, details, values, strict=True)
     )

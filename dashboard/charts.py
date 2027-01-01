@@ -1,71 +1,44 @@
 """Step 3: turn query results into charts.
 
 Green is listening before midnight, violet is listening after midnight. Always.
+The charts only name their colors; .streamlit/config.toml says what they look like.
 """
 
 import json
-from dataclasses import dataclass
 
 import altair as alt
 import pandas as pd
 
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 HOURS = [*range(5, 24), *range(5)]  # a day starts at 5 am
-FONT = "Familjen Grotesk, sans-serif"
+COLOR_NAMES = ["music", "night", "quiet", "text"]
+COLOR = alt.Color("color:N", scale=alt.Scale(domain=COLOR_NAMES), legend=None)
 
 
-@dataclass(frozen=True)
-class Colors:
-    surface: str
-    text: str
-    muted: str
-    grid: str
-    quiet: str  # marks that are only there for comparison
-    music: str
-    night: str
-    music_ramp: tuple[str, ...]
-    night_ramp: tuple[str, ...]
-
-
-LIGHT = Colors(
-    surface="#faf9fc", text="#211a34", muted="#6a6679", grid="#e5e3eb", quiet="#cbc9d4",
-    music="#018c3f", night="#7144df",
-    music_ramp=("#eeedf2", "#b4e2bc", "#6fc884", "#07a44c", "#007834", "#004e1f"),
-    night_ramp=("#eeedf2", "#d3cefe", "#b0a2fe", "#8a70ec", "#6647c0", "#422b83"),
-)  # fmt: skip
-DARK = Colors(
-    surface="#17132a", text="#efedf6", muted="#a5a1b6", grid="#322f46", quiet="#55526a",
-    music="#1bb255", night="#a787f6",
-    music_ramp=("#211d36", "#174825", "#067132", "#089d49", "#47c86e", "#a8ebb5"),
-    night_ramp=("#211d36", "#3d3564", "#5e4da1", "#846ce0", "#aa9afe", "#d6d2fd"),
-)  # fmt: skip
-
-
-def timeline(data: pd.DataFrame, colors: Colors, grain: str) -> alt.Chart:
+def timeline(data: pd.DataFrame, grain: str) -> alt.Chart:
     """Your history as a sound wave: up is before midnight, down is after."""
     data = _with_middle(data, grain).assign(below=-data["night_hours"])
     base = alt.Chart(data).encode(x=_time_axis(data))
     hours = alt.Axis(labelExpr="abs(datum.value) + ' h'", tickCount=4)
-    up = base.mark_bar(size=_bar_width(data), color=colors.music, cornerRadiusEnd=2).encode(
+    up = base.mark_bar(size=_bar_width(data), cornerRadiusEnd=2).encode(
         y=alt.Y("day_hours:Q", title=None, axis=hours), y2=alt.datum(0)
     )
-    down = base.mark_bar(size=_bar_width(data), color=colors.night, cornerRadiusEnd=2).encode(
+    down = base.mark_bar(size=_bar_width(data), cornerRadiusEnd=2).encode(
         y="below:Q", y2=alt.datum(0)
     )
     hover = _hover_columns(
         base,
         data,
-        colors,
         [
             _period_tooltip(grain),
             alt.Tooltip("day_hours:Q", title="Hours before midnight", format=".1f"),
             alt.Tooltip("night_hours:Q", title="Hours after midnight", format=".1f"),
         ],
     )
-    return _style(up + down + hover, colors, height=260)
+    return _sized(_in("music", up) + _in("night", down) + hover, 260)
 
 
-def artist_eras(data: pd.DataFrame, colors: Colors, grain: str) -> alt.Chart:
+def artist_eras(data: pd.DataFrame, grain: str) -> alt.Chart:
     """One hill per artist, all on the same scale, sorted by when they peaked.
 
     Each artist has a row of height 1. The highest hill fills 0.9 of it, so none overlap.
@@ -79,7 +52,6 @@ def artist_eras(data: pd.DataFrame, colors: Colors, grain: str) -> alt.Chart:
     names = alt.Axis(
         values=list(range(len(artists))),
         labelExpr=f"{json.dumps(artists[::-1])}[datum.value]",
-        labelColor=colors.text,
         labelBaseline="alphabetic",
         labelLimit=150,
         labelPadding=12,
@@ -92,14 +64,12 @@ def artist_eras(data: pd.DataFrame, colors: Colors, grain: str) -> alt.Chart:
     first = data[data["start"] == data["start"].min()]
     last = data[data["start"] == data["start"].max()]
     edges = [first.assign(middle=first["start"]), data, last.assign(middle=last["end"])]
-    hills = base.properties(data=pd.concat(edges)).mark_area(
-        interpolate="monotone", color=colors.music
-    )
+    hills = base.properties(data=pd.concat(edges)).mark_area(interpolate="monotone")
     hills = hills.encode(y=alt.Y("top:Q", title=None, scale=rows, axis=names), y2="base:Q")
-    ground = alt.Chart(data).mark_rule(color=colors.music, opacity=0.5).encode(y="base:Q")
+    ground = alt.Chart(data).mark_rule(opacity=0.5).encode(y="base:Q")
     hovered = alt.selection_point(on="pointerover", clear="pointerout")
     hover = (
-        base.mark_bar(size=_bar_width(data, fill=1), color=colors.text)
+        base.mark_bar(size=_bar_width(data, fill=1))
         .encode(
             y="base:Q",
             y2="next:Q",
@@ -112,10 +82,12 @@ def artist_eras(data: pd.DataFrame, colors: Colors, grain: str) -> alt.Chart:
         )
         .add_params(hovered)
     )
-    return _style(hills + ground + hover, colors, height=30 + 56 * len(artists))
+    return _sized(
+        _in("music", hills) + _in("music", ground) + _in("text", hover), 30 + 56 * len(artists)
+    )
 
 
-def week_rhythm(data: pd.DataFrame, colors: Colors) -> alt.Chart:
+def week_rhythm(data: pd.DataFrame) -> alt.Chart:
     weekday = data["weekday"].map(lambda number: WEEKDAYS[number - 1])
     data = data.assign(
         weekday=weekday,
@@ -132,18 +104,18 @@ def week_rhythm(data: pd.DataFrame, colors: Colors) -> alt.Chart:
         0: "midnight",
         3: "3 am",
     }
-    shade = {"title": None, "legend": None}
-    scale = {"domain": [0, max(data["minutes_per_day"].max(), 0.01)], "interpolate": "lab"}
+    most = max(data["minutes_per_day"].max(), 0.01)
 
-    def cells(hours: str, ramp: tuple[str, ...]) -> alt.Chart:
+    def cells(hours: str, ramp: str) -> alt.Chart:
         return (
             alt.Chart(data)
             .transform_filter(f"datum.play_hour {hours}")
-            .mark_rect(cornerRadius=4, stroke=colors.surface, strokeWidth=3)
+            .mark_rect(cornerRadius=4)
             .encode(
                 x=alt.X(
                     "play_hour:O",
                     sort=HOURS,
+                    scale=alt.Scale(padding=0.08),
                     title=None,
                     axis=alt.Axis(
                         values=list(clock),
@@ -157,11 +129,14 @@ def week_rhythm(data: pd.DataFrame, colors: Colors) -> alt.Chart:
                 y=alt.Y(
                     "weekday:N",
                     sort=WEEKDAYS,
+                    scale=alt.Scale(padding=0.1),
                     title=None,
-                    axis=alt.Axis(labelColor=colors.text, labelFontSize=13, labelPadding=10),
+                    axis=alt.Axis(labelFontSize=13, labelPadding=10),
                 ),
                 color=alt.Color(
-                    "minutes_per_day:Q", scale=alt.Scale(range=list(ramp), **scale), **shade
+                    "minutes_per_day:Q",
+                    scale=alt.Scale(domain=[0, most], range=ramp, interpolate="lab"),
+                    legend=None,
                 ),
                 tooltip=[
                     alt.Tooltip("day:N", title="Day"),
@@ -171,30 +146,29 @@ def week_rhythm(data: pd.DataFrame, colors: Colors) -> alt.Chart:
             )
         )
 
-    day, night = cells(">= 5", colors.music_ramp), cells("< 5", colors.night_ramp)
+    day, night = cells(">= 5", "ramp"), cells("< 5", "diverging")
     both = (day + night).resolve_scale(color="independent")
-    return _style(both, colors, height=alt.Step(34))
+    return _sized(both, alt.Step(34))
 
 
-def late_nights(data: pd.DataFrame, colors: Colors) -> alt.Chart:
+def late_nights(data: pd.DataFrame) -> alt.Chart:
     """Share of each week after midnight. Phases in violet, the rest in grey."""
     data = _with_middle(data.rename(columns={"week": "period"}), "week")
-    data["in_phase"] = data["phase"].notna()
+    data["color"] = data["phase"].notna().map({True: "night", False: "quiet"})
     base = alt.Chart(data).encode(x=_time_axis(data))
     bars = base.mark_bar(size=_bar_width(data), cornerRadiusEnd=2).encode(
         y=alt.Y("night_share:Q", title=None, axis=alt.Axis(format=".0%", tickCount=3)),
         y2=alt.datum(0),
-        color=alt.condition("datum.in_phase", alt.value(colors.night), alt.value(colors.quiet)),
+        color=COLOR,
     )
     usual = (
         alt.Chart(data.head(1))
-        .mark_rule(color=colors.text, strokeDash=[2, 4], strokeWidth=1.5)
+        .mark_rule(strokeDash=[2, 4], strokeWidth=1.5)
         .encode(y="usual_share:Q")
     )
     hover = _hover_columns(
         base,
         data,
-        colors,
         [
             _period_tooltip("week"),
             alt.Tooltip("night_share:Q", title="After midnight", format=".0%"),
@@ -202,7 +176,7 @@ def late_nights(data: pd.DataFrame, colors: Colors) -> alt.Chart:
             alt.Tooltip("hours:Q", title="Hours in total", format=".1f"),
         ],
     )
-    return _style(bars + usual + hover, colors, height=190)
+    return _sized(bars + _in("text", usual) + hover, 190)
 
 
 # --- helpers ---------------------------------------------------------------
@@ -270,36 +244,24 @@ def _period_tooltip(grain: str) -> alt.Tooltip:
     return alt.Tooltip("start:T", title=title, format=form)
 
 
-def _hover_columns(base: alt.Chart, data: pd.DataFrame, colors: Colors, tooltip: list) -> alt.Chart:
+def _hover_columns(base: alt.Chart, data: pd.DataFrame, tooltip: list) -> alt.Chart:
     """Invisible full-height columns, so that thin bars are easy to point at."""
     hovered = alt.selection_point(on="pointerover", clear="pointerout")
-    return (
-        base.mark_bar(size=_bar_width(data, fill=1), color=colors.text)
-        .encode(
-            y=alt.value(0),
-            y2=alt.value("height"),
-            opacity=alt.condition(hovered, alt.value(0.1), alt.value(0), empty=False),
-            tooltip=tooltip,
-        )
-        .add_params(hovered)
+    columns = base.mark_bar(size=_bar_width(data, fill=1)).encode(
+        y=alt.value(0),
+        y2=alt.value("height"),
+        opacity=alt.condition(hovered, alt.value(0.1), alt.value(0), empty=False),
+        tooltip=tooltip,
     )
+    return _in("text", columns.add_params(hovered))
 
 
-def _style(chart: alt.Chart, colors: Colors, height) -> alt.Chart:
-    return (
-        chart.properties(
-            height=height,
-            background="transparent",
-            autosize=alt.AutoSizeParams(type="fit-x", contains="padding"),
-        )
-        .configure(font=FONT)
-        .configure_view(stroke=None)
-        .configure_axis(
-            labelColor=colors.muted,
-            labelFontSize=12,
-            labelPadding=8,
-            gridColor=colors.grid,
-            domain=False,
-            ticks=False,
-        )
+def _in(color: str, chart: alt.Chart) -> alt.Chart:
+    """Draw a whole layer in one of the named colors."""
+    return chart.transform_calculate(color=f"'{color}'").encode(color=COLOR)
+
+
+def _sized(chart: alt.Chart, height) -> alt.Chart:
+    return chart.properties(
+        height=height, autosize=alt.AutoSizeParams(type="fit-x", contains="padding")
     )

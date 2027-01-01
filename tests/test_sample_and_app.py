@@ -1,6 +1,8 @@
 """The sample data, a second opinion on the numbers, and the page itself."""
 
 import json
+import re
+import tomllib
 import zipfile
 from collections import Counter
 from datetime import date
@@ -70,22 +72,22 @@ def test_the_hidden_late_phases_are_found(sample):
 
 
 def test_every_tooltip_has_data_behind_it(sample):
-    """A tooltip for a missing column doesn't fail, it just says "undefined"."""
+    """A tooltip for a missing column doesn't fail, it just says "undefined".
+
+    And no chart brings its own colors: those stay behind when the theme changes.
+    """
     db = build_database(sample)
     drawn = {
-        "timeline": charts.timeline(
-            run_query(db, "timeline", grain="week", **ALL_TIME), charts.LIGHT, "week"
-        ),
+        "timeline": charts.timeline(run_query(db, "timeline", grain="week", **ALL_TIME), "week"),
         "artist_eras": charts.artist_eras(
-            run_query(db, "artist_eras", grain="month", **ALL_TIME), charts.LIGHT, "month"
+            run_query(db, "artist_eras", grain="month", **ALL_TIME), "month"
         ),
-        "week_rhythm": charts.week_rhythm(run_query(db, "week_rhythm", **ALL_TIME), charts.LIGHT),
-        "late_nights": charts.late_nights(
-            run_query(db, "late_night_weeks", **ALL_TIME), charts.LIGHT
-        ),
+        "week_rhythm": charts.week_rhythm(run_query(db, "week_rhythm", **ALL_TIME)),
+        "late_nights": charts.late_nights(run_query(db, "late_night_weeks", **ALL_TIME)),
     }
     for name, chart in drawn.items():
         spec = chart.to_dict()
+        assert not re.search("#[0-9a-f]{6}", json.dumps(spec)), name
         columns = {column for rows in spec["datasets"].values() for column in rows[0]}
         for layer in spec["layer"]:
             for tooltip in layer["encoding"].get("tooltip", []):
@@ -94,9 +96,18 @@ def test_every_tooltip_has_data_behind_it(sample):
 
 def test_artist_hills_never_overlap(sample):
     data = run_query(build_database(sample), "artist_eras", grain="month", **ALL_TIME)
-    spec = charts.artist_eras(data, charts.LIGHT, "month").to_dict()
+    spec = charts.artist_eras(data, "month").to_dict()
     rows = [row for rows in spec["datasets"].values() for row in rows]
     assert all(row["base"] <= row["top"] < row["next"] for row in rows)
+
+
+def test_both_themes_have_all_colors():
+    config = tomllib.loads((settings.ROOT / ".streamlit" / "config.toml").read_text())
+    light, dark = config["theme"]["light"], config["theme"]["dark"]
+    assert light.keys() == dark.keys()
+    for theme in (light, dark):
+        assert len(theme["chartCategoricalColors"]) == len(charts.COLOR_NAMES)
+        assert len(theme["chartSequentialColors"]) == len(theme["chartDivergingColors"]) == 10
 
 
 def lists(page):
